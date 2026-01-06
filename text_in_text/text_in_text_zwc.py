@@ -106,31 +106,31 @@ def decode_stego_file(stego_file, output_file, user_key):
     try:
         with open(stego_file, "r", encoding="utf-8") as file:
             stego_text = file.read()
-            print("Start of file (repr):", repr(stego_text[:200]))
-        print(f"Text present in stego file: {stego_text}")
+            # print("Start of file (repr):", repr(stego_text[:200]))
+        # print(f"Text present in stego file: {stego_text}")
             
         #print("Stego file read successfully!")
         #print(f"Raw Content (repr): {repr(stego_text)}")
     except Exception as e:
-        print(f"Error reading stego file: {e}")
-        return
+        return False, f"Error reading stego file: {e}"
 
     #print("Extracting hidden data...")
     extracted_hidden = unwrap(stego_text)
     if not extracted_hidden:
-        print("No hidden message found! Exiting function.")
-        return  # Exit if no hidden message is extracted
+        return False, "No hidden message found!"
 
     extracted_binary = hidden_to_binary(extracted_hidden)
 
     try:
+        if len(extracted_binary) < 64:
+             return False, "Hidden data corrupted or too short."
+             
         embed_time = int(extracted_binary[:32], 2)
         expiry_seconds = int(extracted_binary[32:64], 2)
         current_time = int(time.time())
 
         if current_time - embed_time > expiry_seconds:
-            print("Message expired!")
-            return
+            return False, "Message expired!"
 
         binary_encrypted = extracted_binary[64:]  # strip time + expiry
         encrypted_msg = binary_to_str(binary_encrypted)
@@ -139,11 +139,16 @@ def decode_stego_file(stego_file, output_file, user_key):
         if decrypted:
                 with open(output_file, "w", encoding="utf-8") as file:
                     file.write(decrypted)
-                print(f"\nDecoded and decrypted message saved as '{output_file}'")
-                print(f"Final Message: {decrypted}")
+                return True, "Decryption successful"
+        else:
+            return False, "Decryption failed (invalid key?)"
 
     except Exception as e:
-        print("Decryption failed.")
+        return False, f"Decryption process failed: {e}"
+
+# Aliases for app.py compatibility
+encode = encode_stego_file
+decode = decode_stego_file
 
 # Example
 # decode_stego_file("/Users/pradeepikanori/Desktop/stego_output.txt", "/Users/pradeepikanori/Desktop/decoded_text.txt")

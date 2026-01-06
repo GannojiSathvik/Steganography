@@ -12,6 +12,8 @@ import image_in_image2
 
 from audio_in_image import Start_Encode, Start_Decode 
 
+from text_in_text import text_in_text_caecip, text_in_text_zwc 
+
 from logger import log_event
 
 
@@ -31,8 +33,9 @@ app.config['MAX_CONTENT_LENGTH'] = 10 * 1024 *1024  # 10 MB
 def index():
     return render_template("index.html")
 
+@app.errorhandler(413)
 def handle_large_file(e):
-       return render_template('page3.html', error=" File too large. Max size is 200KB."), 200
+       return render_template('page3.html', error=" File too large. Max size is 10MB."), 413
 
 
 
@@ -435,5 +438,149 @@ def evaluate_im():
             
 
     return render_template("evaluate_im.html", psnr_value=psnr_value, hamming_value=hamming_value, eval_error=eval_error)
+
+@app.route("/page2")
+def text_in_text_page():
+    return render_template("page2.html")
+
+@app.route("/page5")
+def help_page():
+    return render_template("page5.html")
+
+@app.route("/sub1", methods=["GET", "POST"])
+def zwc_page():
+    embed_time = None
+    encoded_output_file = None
+    decoded_output_file = None
+    error_message = None
+    form_submitted = None
+    encryption_key = None
+    expiry = None
+
+    if request.method == "POST":
+        if "encode" in request.form:
+            form_submitted = "encode"
+            cover_text = request.files.get("cover_text")
+            secret_file = request.files.get("secret_file")
+            expiry = request.form.get("expiry")
+
+            if cover_text and secret_file and expiry:
+                try:
+                    expiry = int(expiry)
+                    cover_path = os.path.join(UPLOAD_FOLDER, cover_text.filename)
+                    secret_path = os.path.join(UPLOAD_FOLDER, secret_file.filename)
+                    output_path = os.path.join(OUTPUT_FOLDER, "stego_text.txt")
+                    
+                    cover_text.save(cover_path)
+                    secret_file.save(secret_path)
+
+                    start_time = time.time()
+                    key = text_in_text_zwc.encode(cover_path, secret_path, output_path, expiry)
+                    end_time = time.time()
+
+                    embed_time = round(end_time - start_time, 4)
+                    encoded_output_file = output_path
+                    encryption_key = key
+                    
+                    log_event("TEXT_ZWC_ENCODE", f"Cover: {cover_text.filename}, Secret: {secret_file.filename}, Expiry: {expiry}s")
+
+                except Exception as e:
+                    error_message = f"Encoding error: {str(e)}"
+                    log_event("TEXT_ZWC_ENCODE_FAILED", f"Error: {e}")
+
+        elif "decode" in request.form:
+            form_submitted = "decode"
+            stego_file = request.files.get("stego_file")
+            secret_key = request.form.get("secret_key")
+
+            if stego_file and secret_key:
+                try:
+                    stego_path = os.path.join(UPLOAD_FOLDER, stego_file.filename)
+                    output_path = os.path.join(OUTPUT_FOLDER, "decoded_message.txt")
+                    stego_file.save(stego_path)
+
+                    success, result = text_in_text_zwc.decode(stego_path, output_path, secret_key.strip())
+                    
+                    if success:
+                        decoded_output_file = output_path
+                        log_event("TEXT_ZWC_DECODE_SUCCESS", f"Stego: {stego_file.filename}")
+                    else:
+                        error_message = result
+                        log_event("TEXT_ZWC_DECODE_FAILED", f"Stego: {stego_file.filename}, Error: {result}")
+
+                except Exception as e:
+                    error_message = f"Decoding error: {str(e)}"
+                    log_event("TEXT_ZWC_DECODE_FAILED", f"Error: {e}")
+
+    return render_template("sub1.html", embed_time=embed_time, encoded_output_file=encoded_output_file,
+                           decoded_output_file=decoded_output_file, error_message=error_message,
+                           form_submitted=form_submitted, encryption_key=encryption_key, expiry=expiry)
+
+
+@app.route("/sub2", methods=["GET", "POST"])
+def caecip_page():
+    embed_time = None
+    encoded_output_file = None
+    decoded_output_file = None
+    error_message = None
+    form_submitted = None
+    encryption_key = None
+    expiry = None
+
+    if request.method == "POST":
+        if "encode" in request.form:
+            form_submitted = "encode"
+            secret_file = request.files.get("secret_file")
+            expiry = request.form.get("expiry")
+
+            if secret_file and expiry:
+                try:
+                    expiry = int(expiry)
+                    secret_path = os.path.join(UPLOAD_FOLDER, secret_file.filename)
+                    output_path = os.path.join(OUTPUT_FOLDER, "stego_text_caecip.txt")
+                    
+                    secret_file.save(secret_path)
+
+                    start_time = time.time()
+                    key = text_in_text_caecip.encrypt(secret_path, output_path, expiry)
+                    end_time = time.time()
+
+                    embed_time = round(end_time - start_time, 4)
+                    encoded_output_file = output_path
+                    encryption_key = key
+                    
+                    log_event("TEXT_CAECIP_ENCODE", f"Secret: {secret_file.filename}, Expiry: {expiry}s")
+
+                except Exception as e:
+                    error_message = f"Encoding error: {str(e)}"
+                    log_event("TEXT_CAECIP_ENCODE_FAILED", f"Error: {e}")
+
+        elif "decode" in request.form:
+            form_submitted = "decode"
+            stego_file = request.files.get("stego_file")
+            secret_key = request.form.get("secret_key")
+
+            if stego_file and secret_key:
+                try:
+                    stego_path = os.path.join(UPLOAD_FOLDER, stego_file.filename)
+                    output_path = os.path.join(OUTPUT_FOLDER, "decoded_message_caecip.txt")
+                    stego_file.save(stego_path)
+
+                    success, result = text_in_text_caecip.decrypt(stego_path, output_path, secret_key.strip())
+                    
+                    if success:
+                        decoded_output_file = output_path
+                        log_event("TEXT_CAECIP_DECODE_SUCCESS", f"Stego: {stego_file.filename}")
+                    else:
+                        error_message = result
+                        log_event("TEXT_CAECIP_DECODE_FAILED", f"Stego: {stego_file.filename}, Error: {result}")
+
+                except Exception as e:
+                    error_message = f"Decoding error: {str(e)}"
+                    log_event("TEXT_CAECIP_DECODE_FAILED", f"Error: {e}")
+
+    return render_template("sub2.html", embed_time=embed_time, encoded_output_file=encoded_output_file,
+                           decoded_output_file=decoded_output_file, error_message=error_message,
+                           form_submitted=form_submitted, encryption_key=encryption_key, expiry=expiry)
 if __name__ == "__main__":
     app.run(debug=True)
